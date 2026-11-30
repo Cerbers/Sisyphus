@@ -25,11 +25,20 @@ CREATE TABLE IF NOT EXISTS entries (
     FOREIGN KEY (category_id) REFERENCES categories(id)
 );
 
+CREATE TABLE IF NOT EXISTS archive (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL,
+    stored_at TEXT,
+    was_expiring_at TEXT
+);
+
 CREATE INDEX IF NOT EXISTS entries_category_id ON entries(category_id);
 """
 
+
 def connect() -> Connection:
-    connection = sqlite3.connect(":memory:")
+    connection = sqlite3.connect("timers.db")
     connection.row_factory = sqlite3.Row
 
     # Must be enabled separately for every connection.
@@ -144,7 +153,7 @@ def get_entries(connection, view="active"):
         """
     ).fetchall()
 
-
+# TODO: Revise solution for completing entries. How and where in code to save failed and completed entries
 def complete_entry(connection, entry_id):
     """
     none: deactivate it.

@@ -126,6 +126,8 @@ def handle_view_entries(connection):
         print(f"Error: {err}")
 
 
+
+
 def main():
     connection = connect()
     try:
@@ -133,6 +135,7 @@ def main():
             print("\n1. Add category")
             print("2. Add entry")
             print("3. View entries")
+            print("4. Check off entry")
             print("q. Quit")
 
             choice = input("> ").strip().lower()
@@ -143,6 +146,8 @@ def main():
                 handle_add_entry(connection)
             elif choice == "3":
                 handle_view_entries(connection)
+            elif choice == "4":
+                handle_complete_entry(connection)
             elif choice == "q":
                 break
             else:
