@@ -1,0 +1,22 @@
+[project]
+name = "timers-tracker"
+version = "0.1.0"
+description = "terminal based tool for tracking timers across different programs (manual add)"
+authors = [
+    {name = "Cerber",email = "cerberkan@gmail.com"}
+]
+requires-python = ">=3.14"
+dependencies = [
+]
+
+[dependency-groups]
+dev = [
+    "pytest (>=9.2.0,<10.0.0)",
+    "mypy (>=2.4.1,<3.0.0)"
+]
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+package-mode = false

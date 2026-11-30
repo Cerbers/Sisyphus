@@ -1,0 +1,190 @@
+import sqlite3
+from sqlite3.dbapi2 import Connection
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS categories (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS entries (
+    id INTEGER PRIMARY KEY,
+    category_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    due_at TEXT NOT NULL,
+    repeat_seconds INTEGER,
+    repeat_mode TEXT NOT NULL DEFAULT 'none',
+    active INTEGER NOT NULL DEFAULT 1,
+
+    CHECK (
+        (repeat_mode = 'none' AND repeat_seconds IS NULL)
+        OR (repeat_mode IN ('fixed', 'rolling') AND repeat_seconds > 0)
+    ),
+    CHECK (active IN (0, 1)),
+
+    FOREIGN KEY (category_id) REFERENCES categories(id)
+);
+
+CREATE INDEX IF NOT EXISTS entries_category_id ON entries(category_id);
+"""
+
+def connect() -> Connection:
+    connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
+
+    # Must be enabled separately for every connection.
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.executescript(SCHEMA)
+
+    return connection
+
+
+def create_category(connection, name):
+    name = name.strip()
+
+    if not name:
+        raise ValueError("Category name cannot be empty")
+
+    try:
+        with connection:
+            cursor = connection.execute(
+                "INSERT INTO categories (name) VALUES (?)",
+                (name,)
+            )
+
+        return cursor.lastrowid
+
+    except sqlite3.IntegrityError:
+        raise ValueError(f"Category already exists: {name}") from None
+
+
+def get_categories(connection):
+    return connection.execute(
+        "SELECT id, name FROM categories ORDER BY name COLLATE NOCASE "
+    ).fetchall()
+
+
+def add_entry(
+    connection,
+    category_name,
+    name,
+    due_at,
+    repeat_seconds=None,
+    repeat_mode="none",
+):
+    category_name = category_name.strip()
+    name = name.strip()
+
+    if not name:
+        raise ValueError("Entry name cannot be empty")
+
+    if repeat_mode not in ("none", "fixed", "rolling"):
+        raise ValueError(f"Invalid repeat_mode: {repeat_mode}")
+
+    category = connection.execute(
+        "SELECT id FROM categories WHERE name = ? COLLATE NOCASE",
+        (category_name,),
+    ).fetchone()
+
+    if category is None:
+        raise ValueError(f"Unknown category: {category_name}")
+
+    with connection:
+        cursor = connection.execute(
+            """
+            INSERT INTO entries (
+                category_id, name, due_at, repeat_seconds, repeat_mode
+            )
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (category["id"], name, due_at, repeat_seconds, repeat_mode),
+        )
+
+    return cursor.lastrowid
+
+# TODO: Revise this function
+def get_entries(connection, view="active"):
+    # Only these hard-coded SQL fragments can enter the query.
+    conditions = {
+        "active": "",
+        "daily": "AND e.repeat_seconds = 86400",
+        "weekly": "AND e.repeat_seconds = 604800",
+        "due_now": "AND e.due_at <= datetime('now')",
+        "due_today": """
+            AND date(e.due_at, 'localtime') <=
+                date('now', 'localtime')
+        """,
+        "daily_or_due_today": """
+            AND (
+                e.repeat_seconds = 86400
+                OR date(e.due_at, 'localtime') =
+                   date('now', 'localtime')
+            )
+        """
+    }
+
+    if view not in conditions:
+        raise ValueError(f"Unknown view: {view}")
+
+    return connection.execute(
+        f"""
+        SELECT
+            e.id,
+            c.name AS category,
+            e.name,
+            e.due_at,
+            e.repeat_seconds,
+            e.repeat_mode
+        FROM entries AS e
+        JOIN categories AS c
+            ON c.id = e.category_id
+        WHERE e.active = 1
+        {conditions[view]}
+        ORDER BY c.name, e.due_at, e.name
+        """
+    ).fetchall()
+
+
+def complete_entry(connection, entry_id):
+    """
+    none: deactivate it.
+    fixed: advance from previous due_at.
+    rolling: reset to now + repeat_seconds.
+    """
+    entry = connection.execute(
+        """
+        SELECT repeat_seconds, repeat_mode
+        FROM entries
+        WHERE id = ? AND active = 1
+        """,
+        (entry_id,),
+    ).fetchone()
+
+    if entry is None:
+        raise ValueError(f"No active entry with id {entry_id}")
+
+    mode = entry["repeat_mode"]
+
+    with connection:
+        if mode == "none":
+            connection.execute(
+                "UPDATE entries SET active = 0 WHERE id = ?",
+                (entry_id,),
+            )
+            return None
+
+        anchor = "due_at" if mode == "fixed" else "'now'"
+        connection.execute(
+            f"""
+            UPDATE entries
+            SET due_at = datetime({anchor}, '+' || repeat_seconds || ' seconds')
+            WHERE id = ?
+            """,
+            (entry_id,),
+        )
+
+    updated = connection.execute(
+        "SELECT due_at FROM entries WHERE id = ?",
+        (entry_id,),
+    ).fetchone()
+    return updated["due_at"]
