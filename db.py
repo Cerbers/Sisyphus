@@ -27,10 +27,13 @@ CREATE TABLE IF NOT EXISTS entries (
 
 CREATE TABLE IF NOT EXISTS archive (
     id INTEGER PRIMARY KEY,
+    category TEXT NOT NULL,
     name TEXT NOT NULL,
     status TEXT NOT NULL,
-    stored_at TEXT,
-    was_expiring_at TEXT
+    stored_at TEXT NOT NULL,
+    was_expiring_at TEXT,
+
+    CHECK (status IN ('completed', 'expired'))
 );
 
 CREATE INDEX IF NOT EXISTS entries_category_id ON entries(category_id);
