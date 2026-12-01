@@ -110,9 +110,9 @@ def handle_complete_entry(connection):
         entry_id = int(raw_id)
         new_due = complete_entry(connection, entry_id)
         if new_due is None:
-            print(f"Entry {entry_id} marked complete.")
+            print(f"Entry {entry_id} marked complete and archived.")
         else:
-            print(f"Entry {entry_id} refreshed — next due {new_due} UTC.")
+            print(f"Entry {entry_id} archived and refreshed — next due {new_due} UTC.")
     except ValueError as err:
         print(f"Error: {err}")
 
