@@ -156,18 +156,54 @@ def get_entries(connection, view="active"):
         """
     ).fetchall()
 
-# TODO: Revise solution for completing entries. How and where in code to save failed and completed entries
+def archive_entry(connection, category, name, status, was_expiring_at):
+    """
+    Insert a snapshot into archive.
+
+    status must be 'completed' or 'expired'. Caller manages the transaction.
+    """
+    if status not in ("completed", "expired"):
+        raise ValueError(f"Invalid archive status: {status}")
+
+    category = category.strip()
+    name = name.strip()
+
+    if not category:
+        raise ValueError("Archive category cannot be empty")
+    if not name:
+        raise ValueError("Archive name cannot be empty")
+
+    cursor = connection.execute(
+        """
+        INSERT INTO archive (
+            category, name, status, stored_at, was_expiring_at
+        )
+        VALUES (?, ?, ?, datetime('now'), ?)
+        """,
+        (category, name, status, was_expiring_at),
+    )
+    return cursor.lastrowid
+
+
 def complete_entry(connection, entry_id):
     """
+    Archive a completion snapshot, then:
     none: deactivate it.
     fixed: advance from previous due_at.
     rolling: reset to now + repeat_seconds.
     """
     entry = connection.execute(
         """
-        SELECT repeat_seconds, repeat_mode
-        FROM entries
-        WHERE id = ? AND active = 1
+        SELECT
+            e.name,
+            e.due_at,
+            e.repeat_seconds,
+            e.repeat_mode,
+            c.name AS category
+        FROM entries AS e
+        JOIN categories AS c
+            ON c.id = e.category_id
+        WHERE e.id = ? AND e.active = 1
         """,
         (entry_id,),
     ).fetchone()
@@ -178,6 +214,14 @@ def complete_entry(connection, entry_id):
     mode = entry["repeat_mode"]
 
     with connection:
+        archive_entry(
+            connection,
+            category=entry["category"],
+            name=entry["name"],
+            status="completed",
+            was_expiring_at=entry["due_at"],
+        )
+
         if mode == "none":
             connection.execute(
                 "UPDATE entries SET active = 0 WHERE id = ?",
