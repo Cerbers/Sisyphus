@@ -244,3 +244,69 @@ def complete_entry(connection, entry_id):
         (entry_id,),
     ).fetchone()
     return updated["due_at"]
+
+
+def process_expired_entries(connection):
+    expired = connection.execute(
+        """
+        SELECT
+            e.id,
+            e.name,
+            e.due_at,
+            e.repeat_seconds,
+            e.repeat_mode,
+            c.name AS category
+        FROM entries AS e
+        JOIN categories AS c
+            ON c.id = e.category_id
+        WHERE e.active = 1
+          AND e.due_at <= datetime('now')
+        """
+    ).fetchall()
+
+    if not expired:
+        return 0
+
+    archived_count = 0
+
+    with connection:
+        for entry in expired:
+            if entry["repeat_mode"] == "fixed":
+                due_at = entry["due_at"]
+
+                while connection.execute(
+                    "SELECT ? <= datetime('now')",
+                    (due_at,),
+                ).fetchone()[0]:
+                    archive_entry(
+                        connection,
+                        category=entry["category"],
+                        name=entry["name"],
+                        status="expired",
+                        was_expiring_at=due_at,
+                    )
+                    archived_count += 1
+                    due_at = connection.execute(
+                        "SELECT datetime(?, '+' || ? || ' seconds')",
+                        (due_at, entry["repeat_seconds"]),
+                    ).fetchone()[0]
+
+                connection.execute(
+                    "UPDATE entries SET due_at = ? WHERE id = ?",
+                    (due_at, entry["id"]),
+                )
+            else:
+                archive_entry(
+                    connection,
+                    category=entry["category"],
+                    name=entry["name"],
+                    status="expired",
+                    was_expiring_at=entry["due_at"],
+                )
+                archived_count += 1
+                connection.execute(
+                    "UPDATE entries SET active = 0 WHERE id = ?",
+                    (entry["id"],),
+                )
+
+    return archived_count

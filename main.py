@@ -1,7 +1,7 @@
 
 from datetime import datetime, timedelta, timezone
 
-from db import add_entry, complete_entry, connect, create_category, get_entries, get_categories
+from db import add_entry, complete_entry, connect, create_category, get_entries, get_categories, process_expired_entries
 
 VIEWS = ("active", "due_now", "due_today", "daily", "weekly", "daily_or_due_today")
 
@@ -131,6 +131,10 @@ def handle_view_entries(connection):
 def main():
     connection = connect()
     try:
+        expired_count = process_expired_entries(connection)
+        if expired_count:
+            print(f"Processed {expired_count} expired entries.")
+        
         while True:
             print("\n1. Add category")
             print("2. Add entry")
