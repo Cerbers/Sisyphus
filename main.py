@@ -1,7 +1,7 @@
 
 from datetime import datetime, timedelta, timezone
 
-from db import add_entry, complete_entry, connect, create_category, get_entries, get_categories, process_expired_entries
+from db import add_entry, complete_entry, connect, create_category, delete_entry, get_entries, get_categories, process_expired_entries
 
 VIEWS = ("active", "due_now", "due_today", "daily", "weekly", "daily_or_due_today")
 
@@ -116,6 +116,22 @@ def handle_complete_entry(connection):
     except ValueError as err:
         print(f"Error: {err}")
 
+
+def handle_delete_entry(connection):
+    entries = get_entries(connection, view="active")
+    print_entries(entries)
+    if not entries:
+        return
+
+    raw_id = input("Entry ID to delete: ").strip()
+    try:
+        entry_id = int(raw_id)
+        delete_entry(connection, entry_id)
+        print(f"Entry {entry_id} deleted.")
+    except ValueError as err:
+        print(f"Error: {err}")
+
+
 def handle_view_entries(connection):
     print(f"Available views: {', '.join(VIEWS)}")
     view = input("View [active]: ").strip() or "active"
@@ -140,6 +156,7 @@ def main():
             print("2. Add entry")
             print("3. View entries")
             print("4. Check off entry")
+            print("5. Delete entry")
             print("q. Quit")
 
             choice = input("> ").strip().lower()
@@ -152,6 +169,8 @@ def main():
                 handle_view_entries(connection)
             elif choice == "4":
                 handle_complete_entry(connection)
+            elif choice == "5":
+                handle_delete_entry(connection)
             elif choice == "q":
                 break
             else:

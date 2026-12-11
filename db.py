@@ -246,6 +246,17 @@ def complete_entry(connection, entry_id):
     return updated["due_at"]
 
 
+def delete_entry(connection: Connection, entry_id: int) -> None:
+    """Permanently remove an active entry. Does not write an archive row."""
+    with connection:
+        cursor = connection.execute(
+            "DELETE FROM entries WHERE id = ? AND active = 1",
+            (entry_id,),
+        )
+        if cursor.rowcount != 1:
+            raise ValueError(f"No active entry with id {entry_id}")
+
+
 def process_expired_entries(connection):
     expired = connection.execute(
         """
