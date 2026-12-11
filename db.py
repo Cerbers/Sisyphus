@@ -51,7 +51,7 @@ def connect() -> Connection:
     return connection
 
 
-def create_category(connection, name):
+def create_category(connection: Connection, name: str) -> int:
     name = name.strip()
 
     if not name:
@@ -63,27 +63,27 @@ def create_category(connection, name):
                 "INSERT INTO categories (name) VALUES (?)",
                 (name,)
             )
-
+        assert cursor.lastrowid is not None
         return cursor.lastrowid
 
     except sqlite3.IntegrityError:
         raise ValueError(f"Category already exists: {name}") from None
 
 
-def get_categories(connection):
+def get_categories(connection: Connection) -> list[sqlite3.Row]:
     return connection.execute(
         "SELECT id, name FROM categories ORDER BY name COLLATE NOCASE "
     ).fetchall()
 
 
 def add_entry(
-    connection,
-    category_name,
-    name,
-    due_at,
-    repeat_seconds=None,
-    repeat_mode="none",
-):
+    connection: Connection,
+    category_name: str,
+    name: str,
+    due_at: str,
+    repeat_seconds: int | None = None,
+    repeat_mode: str = "none",
+) -> int:
     category_name = category_name.strip()
     name = name.strip()
 
@@ -111,7 +111,7 @@ def add_entry(
             """,
             (category["id"], name, due_at, repeat_seconds, repeat_mode),
         )
-
+    assert cursor.lastrowid is not None
     return cursor.lastrowid
 
 # TODO: Revise this function
